@@ -1,0 +1,20 @@
+{
+  "project": "node-streams-lab",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 3000,
+    "staticDirectory": "public"
+  },
+  "streaming": {
+    "mediaDirectory": "media",
+    "openRangeChunkBytes": 1048576,
+    "sendAcceptRanges": true
+  },
+  "archive": {
+    "filesDirectory": "files",
+    "format": "zip",
+    "compressionLevel": 9,
+    "includeManifest": true,
+    "manifestName": "manifest.txt"
+  }
+}
