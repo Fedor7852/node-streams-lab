@@ -1,0 +1,927 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Учебный медиа- и файловый шлюз на Node.js Streams: HTTP Range 206 и потоковый ZIP."
+    />
+    <title>Streams Lab — медиа и файловый шлюз</title>
+    <style>
+      :root {
+        --bg: #07111f;
+        --panel: rgba(15, 31, 51, 0.86);
+        --panel-soft: rgba(21, 43, 69, 0.65);
+        --line: rgba(148, 180, 214, 0.18);
+        --text: #edf5ff;
+        --muted: #9db1c9;
+        --accent: #5eead4;
+        --accent-2: #60a5fa;
+        --accent-ink: #042f2e;
+        --danger: #fda4af;
+        --radius: 22px;
+        --shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+        font-family:
+          Inter, "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+        color-scheme: dark;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        color: var(--text);
+        background:
+          radial-gradient(900px 520px at 8% -5%, rgba(45, 212, 191, 0.18), transparent 65%),
+          radial-gradient(850px 520px at 98% 14%, rgba(96, 165, 250, 0.2), transparent 65%),
+          linear-gradient(160deg, #07111f 0%, #0a1729 58%, #081321 100%);
+        background-attachment: fixed;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      .shell {
+        width: min(1180px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 38px 0 48px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 30px;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--text);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        font-size: 15px;
+      }
+
+      .brand-mark {
+        width: 38px;
+        height: 38px;
+        display: grid;
+        place-items: center;
+        border-radius: 12px;
+        color: var(--accent-ink);
+        background: linear-gradient(135deg, var(--accent), var(--accent-2));
+        box-shadow: 0 8px 24px rgba(94, 234, 212, 0.23);
+        font-weight: 900;
+      }
+
+      .top-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(8, 22, 38, 0.6);
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+      }
+
+      .pulse {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent);
+        box-shadow: 0 0 0 5px rgba(94, 234, 212, 0.12);
+      }
+
+      .hero {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 30px;
+        margin-bottom: 28px;
+      }
+
+      .eyebrow {
+        margin: 0 0 12px;
+        color: var(--accent);
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        max-width: 760px;
+        margin: 0;
+        font-size: clamp(32px, 4.2vw, 52px);
+        line-height: 1.07;
+        letter-spacing: -0.035em;
+      }
+
+      .hero p {
+        max-width: 660px;
+        margin: 16px 0 0;
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.6;
+      }
+
+      .flow {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding-bottom: 6px;
+        color: var(--muted);
+        font-size: 12px;
+        font-family: "Cascadia Code", Consolas, monospace;
+        white-space: nowrap;
+      }
+
+      .flow span {
+        padding: 8px 11px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(15, 31, 51, 0.72);
+      }
+
+      .flow b {
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+        gap: 22px;
+        align-items: start;
+      }
+
+      .card {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: linear-gradient(155deg, rgba(18, 38, 62, 0.92), rgba(10, 24, 42, 0.9));
+        box-shadow: var(--shadow);
+        backdrop-filter: blur(16px);
+      }
+
+      .card-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        padding: 25px 26px 0;
+      }
+
+      .card-title {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        margin: 0;
+        font-size: 21px;
+        letter-spacing: -0.02em;
+      }
+
+      .card-icon {
+        width: 42px;
+        height: 42px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(94, 234, 212, 0.25);
+        border-radius: 13px;
+        color: var(--accent);
+        background: rgba(94, 234, 212, 0.08);
+      }
+
+      .card-icon svg {
+        width: 21px;
+        height: 21px;
+      }
+
+      .card-subtitle {
+        margin: 8px 0 0 55px;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+      }
+
+      .tag {
+        padding: 6px 10px;
+        border-radius: 8px;
+        border: 1px solid rgba(94, 234, 212, 0.23);
+        background: rgba(94, 234, 212, 0.08);
+        color: var(--accent);
+        font: 600 11px/1.2 "Cascadia Code", Consolas, monospace;
+        white-space: nowrap;
+      }
+
+      .card-body {
+        padding: 22px 26px 27px;
+      }
+
+      .media-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        min-height: 37px;
+        margin-bottom: 16px;
+      }
+
+      .media-choice {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 12px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(8, 20, 35, 0.54);
+        color: var(--muted);
+        cursor: pointer;
+        transition: 160ms ease;
+        font-size: 13px;
+      }
+
+      .media-choice:hover {
+        color: var(--text);
+        border-color: rgba(96, 165, 250, 0.5);
+      }
+
+      .media-choice[aria-pressed="true"] {
+        color: var(--text);
+        border-color: rgba(94, 234, 212, 0.58);
+        background: rgba(94, 234, 212, 0.1);
+        box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.1);
+      }
+
+      .media-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        opacity: 0.8;
+      }
+
+      .stage {
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 300px;
+        overflow: hidden;
+        border: 1px solid rgba(148, 180, 214, 0.15);
+        border-radius: 16px;
+        background:
+          radial-gradient(circle at 50% 45%, rgba(96, 165, 250, 0.12), transparent 58%),
+          #050d18;
+      }
+
+      video,
+      audio {
+        display: block;
+        width: 100%;
+        max-height: 360px;
+        outline: none;
+      }
+
+      video {
+        aspect-ratio: 16 / 9;
+        background: #02060c;
+        object-fit: contain;
+      }
+
+      audio {
+        width: min(92%, 560px);
+        padding: 0 8px;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      .empty {
+        padding: 24px;
+        color: var(--muted);
+        text-align: center;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+
+      .player-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        margin-top: 15px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .player-meta strong {
+        color: var(--text);
+        font-weight: 600;
+      }
+
+      .meta-sep {
+        width: 3px;
+        height: 3px;
+        border-radius: 50%;
+        background: var(--muted);
+        opacity: 0.55;
+      }
+
+      .seek-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-top: 13px;
+      }
+
+      .seek-label {
+        margin-right: 3px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .ghost-btn {
+        padding: 6px 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(8, 20, 35, 0.52);
+        color: var(--muted);
+        cursor: pointer;
+        font-size: 12px;
+        transition: 150ms ease;
+      }
+
+      .ghost-btn:hover:not(:disabled) {
+        color: var(--accent);
+        border-color: rgba(94, 234, 212, 0.45);
+      }
+
+      .ghost-btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.4;
+      }
+
+      .file-list {
+        display: grid;
+        gap: 9px;
+        min-height: 164px;
+      }
+
+      .file-row {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        padding: 13px 14px;
+        border: 1px solid var(--line);
+        border-radius: 13px;
+        background: rgba(7, 19, 34, 0.48);
+        cursor: pointer;
+        transition: 150ms ease;
+      }
+
+      .file-row:hover {
+        border-color: rgba(96, 165, 250, 0.42);
+        background: rgba(15, 34, 56, 0.62);
+      }
+
+      .file-row:has(input:checked) {
+        border-color: rgba(94, 234, 212, 0.34);
+        background: rgba(20, 54, 70, 0.38);
+      }
+
+      .file-row input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        margin: 0;
+        flex: 0 0 auto;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .file-symbol {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border-radius: 9px;
+        color: var(--accent-2);
+        background: rgba(96, 165, 250, 0.1);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+      }
+
+      .file-name {
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+        color: var(--text);
+        font-size: 14px;
+        font-weight: 600;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .file-size {
+        flex: 0 0 auto;
+        color: var(--muted);
+        font: 500 12px/1.2 "Cascadia Code", Consolas, monospace;
+        white-space: nowrap;
+      }
+
+      .note {
+        display: flex;
+        align-items: flex-start;
+        gap: 9px;
+        margin: 15px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.55;
+      }
+
+      .note code {
+        padding: 2px 5px;
+        border-radius: 5px;
+        background: rgba(148, 180, 214, 0.11);
+        color: #bcd0e7;
+        font: 500 11px/1.4 "Cascadia Code", Consolas, monospace;
+      }
+
+      .download-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        width: 100%;
+        margin-top: 19px;
+        padding: 14px 20px;
+        border: 0;
+        border-radius: 13px;
+        color: var(--accent-ink);
+        background: linear-gradient(120deg, #5eead4 0%, #60a5fa 100%);
+        box-shadow: 0 14px 32px rgba(45, 212, 191, 0.17);
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 800;
+        transition: transform 150ms ease, filter 150ms ease, opacity 150ms ease;
+      }
+
+      .download-btn:hover:not(:disabled) {
+        filter: brightness(1.08);
+        transform: translateY(-1px);
+      }
+
+      .download-btn:active:not(:disabled) {
+        transform: translateY(0);
+      }
+
+      .download-btn:disabled {
+        cursor: not-allowed;
+        filter: grayscale(0.55);
+        opacity: 0.48;
+      }
+
+      .download-btn svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      .selection-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        margin-top: 15px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .selection-bar strong {
+        color: var(--text);
+        font-weight: 700;
+      }
+
+      .alert {
+        margin-top: 18px;
+        padding: 14px 16px;
+        border: 1px solid rgba(253, 164, 175, 0.32);
+        border-radius: 12px;
+        color: var(--danger);
+        background: rgba(127, 29, 29, 0.2);
+        font-size: 13px;
+        line-height: 1.55;
+      }
+
+      .footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-top: 24px;
+        color: #7f97b3;
+        font-size: 12px;
+      }
+
+      .footer code {
+        color: #a9c1dc;
+        font-family: "Cascadia Code", Consolas, monospace;
+      }
+
+      @media (max-width: 900px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+
+        .hero {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .flow {
+          display: none;
+        }
+      }
+
+      @media (max-width: 560px) {
+        .shell {
+          width: min(100% - 24px, 1180px);
+          padding-top: 22px;
+        }
+
+        .top-badge {
+          display: none;
+        }
+
+        .card-head {
+          padding: 21px 19px 0;
+        }
+
+        .card-body {
+          padding: 18px 19px 22px;
+        }
+
+        .card-subtitle {
+          margin-left: 0;
+        }
+
+        .tag {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">S</span>
+          <span>node-streams-lab</span>
+        </div>
+        <span class="top-badge"><span class="pulse"></span> HTTP · STREAMS · ZIP</span>
+      </header>
+
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Практическая работа №4.1</p>
+          <h1>Медиа и файловый шлюз</h1>
+          <p>
+            Потоковая отдача видео с перемоткой по HTTP Range и сборка ZIP прямо
+            в сетевой ответ — без загрузки файлов в память и без временных архивов.
+          </p>
+        </div>
+        <div class="flow" aria-hidden="true">
+          <span>ReadStream</span><b>→</b><span>HTTP / ZIP</span><b>→</b><span>Браузер</span>
+        </div>
+      </section>
+
+      <div class="grid">
+        <section class="card" aria-labelledby="playerTitle">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="playerTitle">
+                <span class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="3" y="5" width="18" height="14" rx="3"></rect>
+                    <path d="m10 9 5 3-5 3V9Z" fill="currentColor" stroke="none"></path>
+                  </svg>
+                </span>
+                Потоковый плеер
+              </h2>
+              <p class="card-subtitle">Range-запросы, ответы 206 Partial Content и перемотка.</p>
+            </div>
+            <span class="tag">206 Partial Content</span>
+          </div>
+          <div class="card-body">
+            <div id="mediaList" class="media-list" aria-label="Доступные медиафайлы">
+              <span class="empty">Загрузка списка медиа…</span>
+            </div>
+            <div class="stage">
+              <video id="videoPlayer" controls playsinline preload="metadata" hidden></video>
+              <audio id="audioPlayer" controls preload="metadata" hidden></audio>
+              <div id="playerEmpty" class="empty">
+                Положите .mp4, .webm или .mp3 в папку <code>media/</code> и обновите страницу.
+              </div>
+            </div>
+            <div class="player-meta">
+              <strong id="mediaName">Файл не выбран</strong>
+              <span class="meta-sep"></span>
+              <span id="mediaType">—</span>
+              <span class="meta-sep"></span>
+              <span id="mediaSize">—</span>
+              <span class="meta-sep"></span>
+              <span>Accept-Ranges: bytes</span>
+            </div>
+            <div class="seek-row" aria-label="Перемотка для проверки Range">
+              <span class="seek-label">Перемотка:</span>
+              <button class="ghost-btn" type="button" data-seek="start" disabled>В начало</button>
+              <button class="ghost-btn" type="button" data-seek="-3" disabled>−3 с</button>
+              <button class="ghost-btn" type="button" data-seek="3" disabled>+3 с</button>
+              <button class="ghost-btn" type="button" data-seek="middle" disabled>В середину</button>
+            </div>
+            <div id="playerAlert" class="alert" role="alert" hidden></div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="archiveTitle">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="archiveTitle">
+                <span class="card-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12H4V7Z"></path>
+                    <path d="M4 7h16M9 11h6M12 3v4"></path>
+                  </svg>
+                </span>
+                Потоковый архиватор
+              </h2>
+              <p class="card-subtitle">Выбранные файлы упаковываются в ZIP на лету.</p>
+            </div>
+            <span class="tag">application/zip</span>
+          </div>
+          <div class="card-body">
+            <form id="archiveForm" method="GET" action="/api/archive">
+              <div id="fileList" class="file-list" aria-label="Файлы для архивации">
+                <span class="empty">Загрузка списка файлов…</span>
+              </div>
+              <div class="selection-bar">
+                <span>Выбрано: <strong id="selectedCount">0</strong> из <span id="totalCount">0</span></span>
+                <span>ZIP собирается потоком</span>
+              </div>
+              <button id="downloadButton" class="download-btn" type="submit" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"></path>
+                </svg>
+                Скачать ZIP
+              </button>
+            </form>
+            <p class="note">
+              <span aria-hidden="true">✦</span>
+              <span>
+                Внутрь архива автоматически добавляется <code>manifest.txt</code> с датой
+                сборки и списком файлов. На диске временный ZIP не создаётся.
+              </span>
+            </p>
+            <div id="archiveAlert" class="alert" role="alert" hidden></div>
+          </div>
+        </section>
+      </div>
+
+      <footer class="footer">
+        <span><code>GET /api/media</code> · <code>GET /api/stream/:filename</code></span>
+        <span><code>GET /api/files</code> · <code>GET /api/archive?files=…</code></span>
+      </footer>
+    </main>
+
+    <script>
+      const elements = {
+        mediaList: document.getElementById('mediaList'),
+        video: document.getElementById('videoPlayer'),
+        audio: document.getElementById('audioPlayer'),
+        playerEmpty: document.getElementById('playerEmpty'),
+        mediaName: document.getElementById('mediaName'),
+        mediaType: document.getElementById('mediaType'),
+        mediaSize: document.getElementById('mediaSize'),
+        playerAlert: document.getElementById('playerAlert'),
+        seekButtons: Array.from(document.querySelectorAll('[data-seek]')),
+        archiveForm: document.getElementById('archiveForm'),
+        fileList: document.getElementById('fileList'),
+        selectedCount: document.getElementById('selectedCount'),
+        totalCount: document.getElementById('totalCount'),
+        downloadButton: document.getElementById('downloadButton'),
+        archiveAlert: document.getElementById('archiveAlert'),
+      };
+
+      let activePlayer = null;
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes < 0) return '—';
+        if (bytes < 1024 * 1024) {
+          return `${(bytes / 1024).toLocaleString('ru-RU', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 1,
+          })} КБ`;
+        }
+        return `${(bytes / (1024 * 1024)).toLocaleString('ru-RU', {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })} МБ`;
+      }
+
+      function showAlert(element, message) {
+        element.textContent = message;
+        element.hidden = false;
+      }
+
+      async function getJson(url) {
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status} для ${url}`);
+        }
+        return response.json();
+      }
+
+      function setSeekEnabled(enabled) {
+        elements.seekButtons.forEach((button) => {
+          button.disabled = !enabled;
+        });
+      }
+
+      function selectMedia(item) {
+        elements.playerAlert.hidden = true;
+        document.querySelectorAll('.media-choice').forEach((button) => {
+          button.setAttribute('aria-pressed', String(button.dataset.name === item.name));
+        });
+
+        for (const player of [elements.video, elements.audio]) {
+          player.pause();
+          player.removeAttribute('src');
+          player.load();
+          player.hidden = true;
+        }
+
+        const sourceUrl = `/api/stream/${encodeURIComponent(item.name)}`;
+        activePlayer = item.kind === 'audio' ? elements.audio : elements.video;
+        elements.playerEmpty.hidden = true;
+        activePlayer.hidden = false;
+        activePlayer.src = sourceUrl;
+        activePlayer.load();
+        setSeekEnabled(true);
+
+        elements.mediaName.textContent = item.name;
+        elements.mediaType.textContent = item.mimeType;
+        elements.mediaSize.textContent = formatBytes(item.size);
+      }
+
+      function renderMedia(media) {
+        elements.mediaList.replaceChildren();
+        if (media.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'empty';
+          empty.textContent = 'В папке media/ пока нет поддерживаемых файлов.';
+          elements.mediaList.append(empty);
+          setSeekEnabled(false);
+          return;
+        }
+
+        for (const item of media) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'media-choice';
+          button.dataset.name = item.name;
+          button.setAttribute('aria-pressed', 'false');
+          const dot = document.createElement('span');
+          dot.className = 'media-dot';
+          dot.setAttribute('aria-hidden', 'true');
+          button.append(dot, document.createTextNode(item.name));
+          button.addEventListener('click', () => selectMedia(item));
+          elements.mediaList.append(button);
+        }
+
+        selectMedia(media[0]);
+      }
+
+      function seekBy(mode) {
+        if (!activePlayer || !Number.isFinite(activePlayer.duration)) return;
+        const duration = activePlayer.duration;
+        if (mode === 'start') {
+          activePlayer.currentTime = 0;
+        } else if (mode === 'middle') {
+          activePlayer.currentTime = duration / 2;
+        } else {
+          const delta = Number(mode);
+          activePlayer.currentTime = Math.min(
+            Math.max(activePlayer.currentTime + delta, 0),
+            Math.max(duration - 0.1, 0),
+          );
+        }
+      }
+
+      function updateSelection() {
+        const checkboxes = Array.from(
+          elements.archiveForm.querySelectorAll('input[name="files"]'),
+        );
+        const selected = checkboxes.filter((checkbox) => checkbox.checked).length;
+        elements.selectedCount.textContent = String(selected);
+        elements.totalCount.textContent = String(checkboxes.length);
+        elements.downloadButton.disabled = selected === 0;
+      }
+
+      function renderFiles(files) {
+        elements.fileList.replaceChildren();
+        if (files.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'empty';
+          empty.textContent = 'В папке files/ нет файлов для архивации.';
+          elements.fileList.append(empty);
+          updateSelection();
+          return;
+        }
+
+        files.forEach((file, index) => {
+          const label = document.createElement('label');
+          label.className = 'file-row';
+
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.name = 'files';
+          checkbox.value = file.name;
+          checkbox.checked = index < 2;
+          checkbox.addEventListener('change', updateSelection);
+
+          const extension = file.name.includes('.')
+            ? file.name.split('.').pop().slice(0, 4).toUpperCase()
+            : 'FILE';
+          const symbol = document.createElement('span');
+          symbol.className = 'file-symbol';
+          symbol.setAttribute('aria-hidden', 'true');
+          symbol.textContent = extension;
+
+          const name = document.createElement('span');
+          name.className = 'file-name';
+          name.textContent = file.name;
+
+          const size = document.createElement('span');
+          size.className = 'file-size';
+          size.textContent = formatBytes(file.size);
+
+          label.append(checkbox, symbol, name, size);
+          elements.fileList.append(label);
+        });
+
+        updateSelection();
+      }
+
+      elements.seekButtons.forEach((button) => {
+        button.addEventListener('click', () => seekBy(button.dataset.seek));
+      });
+
+      for (const player of [elements.video, elements.audio]) {
+        player.addEventListener('error', () => {
+          const code = player.error ? ` (код ${player.error.code})` : '';
+          showAlert(elements.playerAlert, `Не удалось воспроизвести файл${code}. Проверьте формат и наличие файла в media/.`);
+        });
+      }
+
+      elements.archiveForm.addEventListener('submit', (event) => {
+        const selected = elements.archiveForm.querySelectorAll('input[name="files"]:checked');
+        if (selected.length === 0) {
+          event.preventDefault();
+          showAlert(elements.archiveAlert, 'Выберите хотя бы один файл для архивации.');
+          return;
+        }
+        elements.archiveAlert.hidden = true;
+      });
+
+      Promise.all([getJson('/api/media'), getJson('/api/files')])
+        .then(([media, files]) => {
+          renderMedia(media);
+          renderFiles(files);
+        })
+        .catch((error) => {
+          showAlert(
+            elements.archiveAlert,
+            `Не удалось получить данные API: ${error.message}. Перезапустите сервер командой npm start.`,
+          );
+          elements.fileList.replaceChildren();
+          updateSelection();
+        });
+    </script>
+  </body>
+</html>
