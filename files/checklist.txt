@@ -1,0 +1,17 @@
+ЧЕК-ЛИСТ ПРОВЕРКИ ПРАКТИЧЕСКОЙ РАБОТЫ
+=======================================
+
+[ ] benchmark.js создаёт tmp/big.log размером не менее 50 МБ
+[ ] Буферизация: readFile + gzipSync + writeFile
+[ ] Потоки: pipeline(createReadStream, createGzip, createWriteStream)
+[ ] Оба .gz-файла созданы и совпадают по размеру
+[ ] GET /api/stream/:filename без Range возвращает 200 и весь файл
+[ ] Range возвращает 206, Content-Range и точный Content-Length
+[ ] Некорректный Range возвращает 416 и Content-Range: bytes */размер
+[ ] GET /api/media и GET /api/files возвращают JSON-массивы
+[ ] GET /api/archive понимает один и несколько параметров files
+[ ] Пустой список возвращает 400, отсутствующий файл — 404
+[ ] Path Traversal возвращает 400 до отправки заголовков архива
+[ ] Внутри ZIP есть manifest.txt с датой сборки и списком файлов
+[ ] При обрыве соединения archiver.abort() вызывается
+[ ] node_modules/ и tmp/ исключены через .gitignore
