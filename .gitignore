@@ -1,0 +1,16 @@
+# Зависимости восстанавливаются командой npm install
+node_modules/
+
+# Временные файлы benchmark.js (big.log и .gz) не коммитятся
+tmp/
+
+# Локальные журналы и настройки окружения
+*.log
+.env
+npm-debug.log*
+
+# Служебные файлы ОС и редакторов
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

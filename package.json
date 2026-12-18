@@ -1,0 +1,29 @@
+{
+  "name": "node-streams-lab",
+  "version": "1.0.0",
+  "description": "Потоки Node.js: benchmark памяти, HTTP Range-стриминг медиа и потоковый ZIP-архиватор",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "benchmark": "node benchmark.js"
+  },
+  "keywords": [
+    "nodejs",
+    "streams",
+    "pipeline",
+    "http-range",
+    "archiver",
+    "zip"
+  ],
+  "author": "Fedor7852",
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "archiver": "7.0.1",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.14"
+  }
+}
